@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Offline Wikipedia
+GenericName=Encyclopedia
+Comment=Read all of English Wikipedia with no internet
+Exec=offline-wiki %f
+Icon=accessories-dictionary
+Terminal=false
+Categories=Education;Literature;Qt;
+Keywords=wikipedia;wiki;encyclopedia;kiwix;zim;offline;
+MimeType=application/x-zim;

@@ -1,0 +1,19 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Offline Wikipedia: read all of English Wikipedia with no internet."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for lib in (here, "/usr/lib/offline-wiki"):
+    if os.path.isdir(os.path.join(lib, "offline_wiki")):
+        sys.path.insert(0, lib)
+        break
+
+if __name__ == "__main__":
+    try:
+        from offline_wiki.app import main
+    except ImportError as e:
+        print(f"Offline Wikipedia can't start: {e}. Reinstall it from the MCOS Store.", file=sys.stderr)
+        sys.exit(1)
+    sys.exit(main())
