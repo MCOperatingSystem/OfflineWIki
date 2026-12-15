@@ -1,0 +1,167 @@
+# Tests Offline Wikipedia and builds it as .rpm (MC OS, Fedora), .deb (Debian, Ubuntu) and Arch
+# package, then installs each package on its system and opens the window once. Every merge
+# to main publishes all three as a new release by itself: the newest release's version with
+# its last number raised (v0.1.0 -> v0.1.1). To start a bigger version, make that release on
+# GitHub's Releases page (e.g. v0.2.0); the packages are added to it. The MCOS Store lists
+# the app from these releases.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  QT_QPA_PLATFORM: offscreen
+  QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox --disable-gpu
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            version=${GITHUB_REF_NAME#v}
+          elif [[ ($GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == workflow_dispatch) && $GITHUB_REF == refs/heads/main ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' |
+                     grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -1)
+            latest=${latest:-0.0.0}
+            version=${latest%.*}.$(( ${latest##*.} + 1 ))
+          else
+            version=0.0.$(date -u +%Y%m%d%H%M)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-xapian python3-zstandard python3-pip
+      - name: Test
+        run: |
+          bash -n packaging/install.sh packaging/debian/build-deb.sh packaging/mcos-build.sh
+          python3 -c "import json; json.load(open('mcos-build.json'))"
+          python3 -m py_compile src/offline-wiki src/offline_wiki/*.py tools/*.py tests/*.py
+          # libzim (only for the tests) makes .zim files the same way Kiwix does
+          /usr/bin/python3 -m pip install --break-system-packages libzim
+          /usr/bin/python3 -m unittest discover -s tests -v
+
+  rpm:
+    needs: version
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the .rpm
+        run: |
+          dnf -y install rpm-build rpmdevtools desktop-file-utils
+          version=${{ needs.version.outputs.version }}
+          rpmdev-setuptree
+          tar --exclude=./.git --exclude=./out --transform "s|^\.|offline-wiki-$version|" \
+              -czf ~/rpmbuild/SOURCES/offline-wiki-$version.tar.gz .
+          rpmbuild -bb --define "app_version $version" packaging/offline-wiki.spec
+          mkdir -p out && cp ~/rpmbuild/RPMS/noarch/*.rpm out/
+          ls -l out
+      - name: Install it and open the window
+        run: |
+          dnf -y install ./out/*.rpm mesa-libEGL mesa-dri-drivers
+          python3 tests/smoke.py /usr/lib/offline-wiki
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-wiki-rpm
+          path: out/*.rpm
+
+  arch:
+    needs: version
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Arch package
+        run: |
+          pacman -Syu --noconfirm --needed base-devel
+          version=${{ needs.version.outputs.version }}
+          useradd -m builder
+          mkdir /tmp/pkg && cp packaging/arch/PKGBUILD /tmp/pkg/
+          sed -i "s/^pkgver=.*/pkgver=$version/" /tmp/pkg/PKGBUILD
+          chown -R builder /tmp/pkg
+          su builder -c "cd /tmp/pkg && OW_SRC='$PWD' makepkg --nodeps --noconfirm"
+          mkdir -p out && cp /tmp/pkg/*.pkg.tar.zst out/
+          ls -l out
+      - name: Install it and open the window
+        run: |
+          pacman -U --noconfirm out/*.pkg.tar.zst
+          pacman -S --noconfirm --needed mesa ttf-dejavu
+          pacman -S --noconfirm --needed python-xapian || echo "python-xapian not in the Arch repos"
+          python3 tests/smoke.py /usr/lib/offline-wiki
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-wiki-arch
+          path: out/*.pkg.tar.zst
+
+  deb:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the .deb
+        run: |
+          version=${{ needs.version.outputs.version }}
+          packaging/debian/build-deb.sh "$version"
+          dpkg-deb -I out/*.deb
+      - name: Install it and open the window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./out/*.deb
+          /usr/bin/python3 tests/smoke.py /usr/lib/offline-wiki
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-wiki-deb
+          path: out/*.deb
+
+  release:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    needs: [version, test, rpm, arch, deb]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l out
+          tag=v${{ needs.version.outputs.version }}
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Offline Wikipedia $tag" --generate-notes --latest
+          fi

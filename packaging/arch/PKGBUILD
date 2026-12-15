@@ -1,0 +1,17 @@
+# Arch package of Offline Wikipedia. Built by .github/workflows/build.yml from the
+# repository's files (OW_SRC).
+pkgname=offline-wiki
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Read all of English Wikipedia with no internet"
+arch=(any)
+url="https://github.com/MCOperatingSystem/OfflineWIki"
+license=(GPL-3.0-or-later)
+depends=(python python-pyqt6 python-pyqt6-webengine python-zstandard)
+optdepends=('python-xapian: search for words inside articles, not just titles')
+
+package() {
+    local src=${OW_SRC:-$startdir/../..}
+    "$src/packaging/install.sh" "$pkgdir" "$pkgver"
+    install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
