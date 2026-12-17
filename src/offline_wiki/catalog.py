@@ -86,17 +86,26 @@ def fetch_catalog():
 
 
 def parse_meta4(xml_bytes):
-    """(sha256 or None, [mirror urls]) from a .meta4 file."""
+    """(sha256 or None, [mirror urls], size or 0) from a .meta4 file."""
     root = ET.fromstring(xml_bytes)
-    sha, urls = None, []
+    sha, urls, size = None, [], 0
     for f in root.iter(ML + "file"):
+        text = (f.findtext(ML + "size") or "").strip()
+        if text.isdigit():
+            size = int(text)
         for h in f.iter(ML + "hash"):
             if h.get("type") == "sha-256":
                 sha = (h.text or "").strip().lower()
         for u in sorted(f.iter(ML + "url"), key=lambda u: int(u.get("priority") or 99)):
             if (u.text or "").startswith("https://"):
                 urls.append(u.text.strip())
-    return sha, urls
+    return sha, urls, size
+
+
+def _range_total(value):
+    """N from a Content-Range header like "bytes 0-9/N" or "bytes */N", else None."""
+    m = re.search(r"/(\d+)\s*$", value or "")
+    return int(m.group(1)) if m else None
 
 
 def date_of(path):
@@ -146,6 +155,7 @@ class Download:
         self.target = os.path.join(folder, offer.filename)
         self.part = self.target + ".part"
         self.stop = False
+        self.total = offer.size
 
     def _sleep(self, seconds, note):
         end = time.monotonic() + seconds
@@ -153,7 +163,7 @@ class Download:
             if self.stop:
                 raise Stopped()
             left = int(end - time.monotonic()) + 1
-            self.report(self._done(), self.offer.size, 0, note.format(left))
+            self.report(self._done(), self.total, 0, note.format(left))
             time.sleep(0.25)
 
     def _done(self):
@@ -165,11 +175,11 @@ class Download:
     def run(self):
         """Returns the finished file's path. Raises Stopped, or NetError/OSError with a plain message."""
         os.makedirs(self.folder, exist_ok=True)
-        sha, urls = None, []
+        sha, urls, size = None, [], 0
         tries = 0
         while True:
             try:
-                sha, urls = parse_meta4(_get(self.offer.meta4))
+                sha, urls, size = parse_meta4(_get(self.offer.meta4))
                 break
             except (NetError, ET.ParseError):
                 tries += 1
@@ -177,19 +187,20 @@ class Download:
                     break  # the direct link still works without the mirror list
                 self._sleep(5, "Can't reach Kiwix. Trying again in {} s…")
         urls = [self.offer.url] + [u for u in urls if u != self.offer.url]
-        total = self.offer.size
-        problem = space_problem(self.folder, max(0, total - self._done()))
+        # The catalog's size is only roughly right; the file's own size (from the .meta4
+        # or the server) decides when the download is done.
+        self.total = size or self.offer.size
+        problem = space_problem(self.folder, max(0, self.total - self._done()))
         if problem:
             raise OSError(problem)
         wait, which = 5, 0
-        while self._done() < total or total == 0:
+        while True:
             if self.stop:
                 raise Stopped()
             try:
-                self._fetch(urls[which % len(urls)], total)
-                wait = 5
-                if total == 0:
+                if self._fetch(urls[which % len(urls)]):
                     break
+                wait = 5
             except (urllib.error.URLError, OSError, TimeoutError) as e:
                 if isinstance(e, OSError) and getattr(e, "errno", None) == 28:
                     raise OSError("The drive got full while downloading. Free up space and press Resume.") from e
@@ -197,19 +208,38 @@ class Download:
                 self._sleep(wait, "No connection to the download server. Trying again in {} s…")
                 wait = min(wait * 2, 60)
         if self.check_sha and sha:
-            self._verify(sha, total)
+            self._verify(sha, self.total)
         os.replace(self.part, self.target)
         return self.target
 
-    def _fetch(self, url, total):
+    def _fetch(self, url):
+        """Downloads from where the .part file ends. True once the whole file is there."""
         start = self._done()
         headers = {"User-Agent": AGENT}
         if start:
             headers["Range"] = f"bytes={start}-"
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=60) as r:
+        try:
+            r = urllib.request.urlopen(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            if e.code != 416:
+                raise
+            # "nothing after that point": the .part file already holds the whole file
+            real = _range_total(e.headers.get("Content-Range"))
+            if real is None or real == start:
+                self.total = start
+                return True
+            if real < start:  # longer than the real file: start over
+                os.remove(self.part)
+            raise
+        with r:
             if start and r.status != 206:
                 start = 0  # server ignored the resume request: start over
+            length = r.headers.get("Content-Length")
+            real = (_range_total(r.headers.get("Content-Range")) if r.status == 206
+                    else int(length) if length and length.isdigit() else None)
+            if real:
+                self.total = real
             mode = "ab" if start else "wb"
             with open(self.part, mode) as out:
                 done = start
@@ -225,12 +255,18 @@ class Download:
                     done += len(chunk)
                     now = time.monotonic()
                     if now - last >= 0.5:
-                        speed = (done - last_done) / (now - last) * 0.3 + speed * 0.7 if speed else (done - last_done) / (now - last)
+                        step = (done - last_done) / (now - last)
+                        speed = step * 0.3 + speed * 0.7 if speed else step
                         last, last_done = now, done
-                        self.report(done, total, speed, "")
-        if total and self._done() > total:
-            os.remove(self.part)
-            raise OSError("The download came out the wrong size")
+                        self.report(done, self.total, speed, "")
+        done = self._done()
+        if real is not None:
+            if done > real:
+                os.remove(self.part)
+                raise OSError("The download came out the wrong size")
+            return done == real
+        # the server didn't say how big the file is: the connection ending is the end
+        return done > 0
 
     def _verify(self, sha, total):
         h = hashlib.sha256()
