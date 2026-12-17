@@ -30,6 +30,7 @@ DATA = os.urandom(3 * 1024 * 1024 + 123)
 
 class Server(http.server.BaseHTTPRequestHandler):
     cut_after = None  # stop the first answer early, like a dropped connection
+    meta4_size = True  # put the file's size in the .meta4
 
     def log_message(self, *a):
         pass
@@ -38,7 +39,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         if self.path.endswith(".meta4"):
             sha = hashlib.sha256(DATA).hexdigest()
             body = (f'<?xml version="1.0"?><metalink xmlns="urn:ietf:params:xml:ns:metalink">'
-                    f'<file name="x.zim"><size>{len(DATA)}</size><hash type="sha-256">{sha}</hash>'
+                    f'<file name="x.zim">{f"<size>{len(DATA)}</size>" if Server.meta4_size else ""}<hash type="sha-256">{sha}</hash>'
                     f'<url priority="1">https://mirror.example/x.zim</url></file></metalink>').encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
@@ -49,7 +50,14 @@ class Server(http.server.BaseHTTPRequestHandler):
         rng = self.headers.get("Range")
         if rng:
             start = int(rng.split("=")[1].split("-")[0])
+            if start >= len(DATA):  # like real servers: nothing left to send
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{len(DATA)}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{len(DATA) - 1}/{len(DATA)}")
         else:
             self.send_response(200)
         body = DATA[start:]
@@ -97,13 +105,45 @@ class Downloading(unittest.TestCase):
     def tearDownClass(cls):
         cls.httpd.shutdown()
 
-    def offer(self):
-        return catalog.Offer("nopic", "2026-06", len(DATA), self.base + "wikipedia_en_all_nopic_2026-06.zim.meta4")
+    def tearDown(self):
+        Server.meta4_size = True
 
-    def run_download(self, folder, **kw):
+    def offer(self, size=len(DATA)):
+        return catalog.Offer("nopic", "2026-06", size, self.base + "wikipedia_en_all_nopic_2026-06.zim.meta4")
+
+    def run_download(self, folder, size=len(DATA), **kw):
+        def no_endless_retry(job, *a):
+            raise AssertionError("waited to retry: " + a[-1])
         with mock.patch.object(catalog, "DIRECT", self.base), \
-             mock.patch.object(catalog.Download, "_sleep", lambda *a: None):
-            return catalog.Download(self.offer(), folder, **kw).run()
+             mock.patch.object(catalog.Download, "_sleep", no_endless_retry if kw.pop("strict", False)
+                               else lambda *a: None):
+            return catalog.Download(self.offer(size), folder, **kw).run()
+
+    def part_with(self, folder, data):
+        with open(os.path.join(folder, "wikipedia_en_all_nopic_2026-06.zim.part"), "wb") as f:
+            f.write(data)
+
+    def test_catalog_size_too_big(self):
+        """Kiwix's catalog size is rounded: the real file is a little smaller (stuck at 99%)."""
+        for meta4_size in (True, False):
+            Server.meta4_size = meta4_size
+            with tempfile.TemporaryDirectory() as d:
+                path = self.run_download(d, size=len(DATA) + 4096, strict=True)
+                self.assertEqual(open(path, "rb").read(), DATA)
+
+    def test_catalog_size_too_small(self):
+        Server.meta4_size = False
+        with tempfile.TemporaryDirectory() as d:
+            path = self.run_download(d, size=len(DATA) - 4096, strict=True)
+            self.assertEqual(open(path, "rb").read(), DATA)
+
+    def test_whole_file_already_in_part(self):
+        """A .part that already holds everything finishes (the server answers 416)."""
+        Server.meta4_size = False
+        with tempfile.TemporaryDirectory() as d:
+            self.part_with(d, DATA)
+            path = self.run_download(d, size=len(DATA) + 4096, strict=True)
+            self.assertEqual(open(path, "rb").read(), DATA)
 
     def test_download_and_check(self):
         with tempfile.TemporaryDirectory() as d:
