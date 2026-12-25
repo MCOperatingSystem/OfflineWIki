@@ -118,6 +118,17 @@ class MadeZim(unittest.TestCase):
             import xapian  # noqa: F401
         except ImportError:
             self.skipTest("needs the xapian module")
+        self.check_hits()
+
+    def test_fulltext_with_libzim(self):
+        self.zim._xapian["db"] = None  # as where there's no xapian
+        try:
+            self.assertTrue(self.zim.has_fulltext())
+            self.check_hits()
+        finally:
+            self.zim._xapian.clear()
+
+    def check_hits(self):
         hits = [e.path for e in self.zim.fulltext_search("obsidian")]
         self.assertTrue(hits)
         for p in hits:

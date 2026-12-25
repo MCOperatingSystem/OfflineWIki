@@ -28,7 +28,9 @@ Article text is from Wikipedia, under [CC BY-SA 4.0](https://creativecommons.org
 
 ## Install
 
-Get the `.rpm`, `.deb` or Arch package from [Releases](../../releases), or from the MCOS
+**Windows:** run `offline-wiki-VERSION-windows-setup.exe` from [Releases](../../releases).
+
+**Linux:** Get the `.rpm`, `.deb` or Arch package from [Releases](../../releases), or from the MCOS
 Store.
 
 ## Building

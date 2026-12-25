@@ -2,9 +2,11 @@
 """A small reader for Kiwix .zim files (https://wiki.openzim.org/wiki/ZIM_file_format).
 
 Only reads: entries by path, by title prefix, the main page, metadata, and the built-in
-full-text index (needs the xapian Python module, optional).
+full-text index (needs the xapian Python module, or libzim where there's no xapian, like on
+Windows; optional).
 """
 import bisect
+import gc
 import lzma
 import os
 import random
@@ -120,6 +122,8 @@ class ZimFile:
     def close(self):
         with self._lock:
             self._f.close()
+        self._xapian = {"db": None}
+        gc.collect()  # libzim lets go of the file too: Windows can't delete one that's open
 
     # --- low level -----------------------------------------------------------------------
 
@@ -342,7 +346,35 @@ class ZimFile:
     # --- full text ---------------------------------------------------------------------------
 
     def has_fulltext(self):
-        return self._fulltext_db() is not None
+        return self._fulltext_db() is not None or self._libzim() is not None
+
+    def _libzim(self):
+        """The file opened with libzim, if that's here and the file has an index."""
+        if "libzim" not in self._xapian:
+            archive = None
+            try:
+                from libzim.reader import Archive
+                archive = Archive(self.path)
+                if not archive.has_fulltext_index:
+                    archive = None
+            except (ImportError, RuntimeError):
+                pass
+            self._xapian["libzim"] = archive
+        return self._xapian["libzim"]
+
+    def _libzim_search(self, text, limit):
+        archive = self._libzim()
+        if archive is None:
+            return []
+        from libzim.search import Query, Searcher
+        out = []
+        for path in Searcher(archive).search(Query().set_query(text)).get_results(0, limit):
+            e = self.find(self.content_ns, path)
+            if e is None and path[1:2] == "/":  # old files: "A/Minecraft"
+                e = self.find(path[0], path[2:])
+            if e is not None:
+                out.append(e)
+        return out
 
     def _fulltext_db(self):
         if "db" in self._xapian:
@@ -368,10 +400,12 @@ class ZimFile:
         return db
 
     def fulltext_search(self, text, limit=30):
-        """Articles that mention the words. [] if this file has no index or xapian is missing."""
+        """Articles that mention the words. [] if this file has no index or nothing here reads it."""
         db = self._fulltext_db()
-        if db is None or not text.strip():
+        if not text.strip():
             return []
+        if db is None:
+            return self._libzim_search(text, limit)
         import xapian
         qp = xapian.QueryParser()
         lang = db.get_metadata("language").decode() if db.get_metadata("language") else ""
