@@ -1,12 +1,13 @@
 ﻿# Installs the built installer, opens the app like a person would, and removes it again.
 $ErrorActionPreference = "Stop"
+# a real window: the tests before this run without one
+$env:QT_QPA_PLATFORM = $env:QTWEBENGINE_CHROMIUM_FLAGS = $null
 $setup = Get-ChildItem out\*-windows-setup.exe | Select-Object -First 1
 $p = Start-Process $setup.FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$env:RUNNER_TEMP\setup.log" -PassThru -Wait
 if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "the installer failed: $($p.ExitCode)" }
 $app = "$env:LOCALAPPDATA\Programs\Offline Wikipedia"
 if (-not (Test-Path "$app\Offline Wikipedia.exe")) { $app = "$env:ProgramFiles\Offline Wikipedia" }
 
-$env:MCOS_TRACE = "$env:RUNNER_TEMP\trace.txt"
 $p = Start-Process "$app\Offline Wikipedia.exe" -ArgumentList "`"$PWD\tests\data\tiny.zim`"" -PassThru
 $title = ""
 for ($i = 0; $i -lt 60 -and -not $title; $i++) { Start-Sleep 1; $p.Refresh(); $title = $p.MainWindowTitle }
@@ -22,7 +23,6 @@ if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
   "PICTURE " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\look.jpg"))
 }
 if ($p.HasExited) { throw "the app closed by itself: $($p.ExitCode)" }
-if (-not $p.MainWindowTitle) { Get-Content $env:MCOS_TRACE }
 Write-Host "Window: $($p.MainWindowTitle)"
 if ($p.MainWindowTitle -notlike "*Wikipedia*") { throw "the app's window didn't open" }
 taskkill /F /T /PID $p.Id

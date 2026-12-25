@@ -28,11 +28,6 @@ if windowed:
 
     subprocess.Popen.__init__ = quiet
 
-# to find out why it doesn't open: where it is after 40 seconds, written to this file
-if os.environ.get("MCOS_TRACE"):
-    import faulthandler
-    faulthandler.dump_traceback_later(40, file=open(os.environ["MCOS_TRACE"], "w"))
-
 # "app.exe -m MODULE ..." works like "python -m MODULE ...": how the app starts its helpers
 if len(sys.argv) > 2 and sys.argv[1] == "-m":
     sys.path[:0] = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
