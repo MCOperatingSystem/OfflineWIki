@@ -15,12 +15,14 @@ from PyQt6.QtWidgets import (QApplication, QCompleter, QFileDialog, QFrame, QHBo
                              QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar,
                              QPushButton, QRadioButton, QSizePolicy, QStackedWidget, QToolBar, QVBoxLayout,
                              QWidget)
-from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineUrlRequestInterceptor,
+from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
+                                   QWebEngineUrlRequestInterceptor,
                                    QWebEngineUrlRequestJob, QWebEngineUrlScheme,
                                    QWebEngineUrlSchemeHandler)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 from . import catalog
+from .dark_mode import apply_color_scheme, is_dark
 from .zim import ZimError, ZimFile
 
 APP = "offline-wiki"
@@ -196,7 +198,7 @@ class GetWikipedia(QWidget):
             b.setStyleSheet("font-weight: bold; margin-top: 12px")
             d = QLabel(desc)
             d.setWordWrap(True)
-            d.setStyleSheet("margin-left: 26px; color: palette(mid)")
+            d.setStyleSheet("margin-left: 26px; color: palette(placeholder-text)")
             lay.addWidget(b)
             lay.addWidget(d)
             self.choices[flavour] = (b, name)
@@ -358,6 +360,10 @@ class Reader(QWidget):
         lay.addWidget(self.banner)
         self.view = QWebEngineView()
         self.view.setPage(WikiPage(profile, self.view))
+        if is_dark(QApplication.instance()):  # articles go dark with the app
+            dark = getattr(QWebEngineSettings.WebAttribute, "ForceDarkMode", None)  # Qt 6.7+
+            if dark is not None:
+                self.view.settings().setAttribute(dark, True)
         lay.addWidget(self.view, 1)
 
 
@@ -745,6 +751,7 @@ def main(argv=None):
     register_scheme()
     os.environ.setdefault("QTWEBENGINE_DICTIONARIES_PATH", "/nonexistent")
     app = QApplication(argv)
+    apply_color_scheme(app)
     app.setApplicationName("Offline Wikipedia")
     app.setDesktopFileName(APP)
     path = next((a for a in argv[1:] if not a.startswith("-")), None)
