@@ -368,7 +368,8 @@ class ZimFile:
             return []
         from libzim.search import Query, Searcher
         out = []
-        for path in Searcher(archive).search(Query().set_query(text)).get_results(0, limit):
+        for hit in Searcher(archive).search(Query().set_query(text)).get_results(0, limit):
+            path = getattr(hit, "path", hit)  # before libzim 4 it was just the path
             e = self.find(self.content_ns, path)
             if e is None and path[1:2] == "/":  # old files: "A/Minecraft"
                 e = self.find(path[0], path[2:])
