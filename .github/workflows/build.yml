@@ -203,7 +203,7 @@ jobs:
           python -m pip install --disable-pip-version-check -q PyQt6 PyQt6-WebEngine zstandard libzim
           python -m unittest discover -s tests -v
           python tests/smoke.py
-      - uses: Kinggregv2/MCOS-store/mac-kit@claude/project-thread-heu1pu
+      - uses: Kinggregv2/MCOS-store/mac-kit@main
         with:
           name: Offline Wikipedia
           slug: offline-wiki
