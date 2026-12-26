@@ -219,7 +219,7 @@ def books():
             page = catalog._get(f"{KIWIX}/catalog/v2/entries?lang=eng&name={name}&count=20")
             found[name] = catalog.parse_catalog(page)
             if not found[name]:
-                print("Kiwix has no", name, "but", page[:1500])
+                print("Kiwix has no", name, "but", b" ".join(re.findall(rb"<link[^>]*zim[^>]*>", page))[:1500])
         except catalog.NetError as e:
             wrong = str(e)
         except Exception:  # noqa: BLE001 (an XML error)

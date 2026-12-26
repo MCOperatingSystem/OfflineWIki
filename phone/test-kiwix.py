@@ -19,7 +19,7 @@ class Kiwix(http.server.BaseHTTPRequestHandler):
         if "/entries" in self.path:
             name = self.path.split("name=")[1].split("&")[0]
             body = '<feed xmlns="http://www.w3.org/2005/Atom">' + "".join(
-                f'<entry><flavour>{k[len(name) + 1:]}</flavour><link type="application/x-zim" length="{v}" href="{base}{k}_2026-11.zim.meta4"/></entry>'
+                f'<entry><flavour>{k[len(name) + 1:]}</flavour><link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" length="{v}" href="{base}{k}_2026-11.zim.meta4"/></entry>'
                 for k, v in SIZES.items() if k.rsplit("_", 1)[0] == name) + "</feed>"
         elif self.path.endswith(".meta4"):
             body = (f'<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file><size>{len(DATA)}</size>'
