@@ -216,10 +216,11 @@ def books():
     def get(name):
         nonlocal wrong
         try:
-            page = catalog._get(f"{KIWIX}/catalog/v2/entries?lang=eng&name={name}&count=20")
+            page = catalog._get(f"{KIWIX}/catalog/v2/entries?name={name}&count=20")
             found[name] = catalog.parse_catalog(page)
             if not found[name]:
-                print("Kiwix has no", name, "but", b" ".join(re.findall(rb"<link[^>]*zim[^>]*>", page))[:1500])
+                near = catalog._get(f"{KIWIX}/catalog/v2/entries?category=wikipedia&q=simple&count=20")
+                print("Kiwix has no", name, "but", b" ".join(re.findall(rb"<name>[^<]*|<flavour>[^<]*|<link[^>]*zim[^>]*>", page or near) or [near])[:1500])
         except catalog.NetError as e:
             wrong = str(e)
         except Exception:  # noqa: BLE001 (an XML error)

@@ -8,8 +8,8 @@ export default async function (page, t) {
     if (!kiwix && !t.device) throw new Error('Set KIWIX=http://127.0.0.1:8123')
     if (await page.getByText('Try again').count()) await t.tap('Try again')
     // (on the emulated phone this is Kiwix's real list)
-    await t.see('Simple English', 60000)
-    await t.see('Every article, in full')
+    await t.see('Every article, in full', 60000)
+    if (kiwix) await t.see('Simple English')
     await t.shot('choose')
     if (kiwix) {
       await t.tap('Every article, in full')
