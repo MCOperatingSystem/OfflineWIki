@@ -4,6 +4,14 @@
   #define AppVersion "0.0.0"
 #endif
 
+#ifdef Arm64
+  #define Arch "arm64"
+  #define Suffix "-windows-arm64-setup"
+#else
+  #define Arch "x64compatible"
+  #define Suffix "-windows-setup"
+#endif
+
 [Setup]
 AppId={{3C767D53-2563-5096-A232-35C7B92F89E2}
 AppName=Offline Wikipedia
@@ -14,11 +22,11 @@ DefaultDirName={autopf}\Offline Wikipedia
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 OutputDir=..\..\out
-OutputBaseFilename=offline-wiki-{#AppVersion}-windows-setup
+OutputBaseFilename=offline-wiki-{#AppVersion}{#Suffix}
 Compression=lzma2/max
 SolidCompression=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Arch}
+ArchitecturesInstallIn64BitMode={#Arch}
 PrivilegesRequired=lowest
 WizardStyle=modern
 UninstallDisplayName=Offline Wikipedia

@@ -29,6 +29,11 @@ Article text is from Wikipedia, under [CC BY-SA 4.0](https://creativecommons.org
 ## Install
 
 **Windows:** run `offline-wiki-VERSION-windows-setup.exe` from [Releases](../../releases).
+On a PC with an ARM processor (Snapdragon), take `offline-wiki-VERSION-windows-arm64-setup.exe`.
+
+**Mac (not tested):** `offline-wiki-VERSION-mac-apple-silicon-untested.dmg`, or `mac-intel` for an Intel Mac, from
+[Releases](../../releases). Nobody has tried it on a real Mac, so parts of it may not work. macOS 14 or newer; the first
+time, allow it in System Settings > Privacy & Security.
 
 **Linux:** Get the `.rpm`, `.deb` or Arch package from [Releases](../../releases), or from the MCOS
 Store.
