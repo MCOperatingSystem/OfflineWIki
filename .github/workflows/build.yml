@@ -172,9 +172,48 @@ jobs:
           name: offline-wiki-windows
           path: out/*.exe
 
+  # The phone app (phone/), made with the kit all MCOS phone apps share
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Kinggregv2/MCOS-store/phone-kit@claude/project-thread-kqotvg
+        with:
+          version: ${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-wiki-android
+          path: out/*.apk
+
+  android-test:
+    name: Phone app on Android ${{ matrix.api }}
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-wiki-android
+          path: out
+      - uses: Kinggregv2/MCOS-store/phone-kit/test@claude/project-thread-kqotvg
+        with:
+          api: ${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: phone-screens-${{ matrix.api }}
+          path: screens
+          if-no-files-found: ignore
+
   release:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    needs: [version, test, rpm, arch, deb, windows]
+    needs: [version, test, rpm, arch, deb, windows, android, android-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

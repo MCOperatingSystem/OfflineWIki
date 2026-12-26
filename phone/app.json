@@ -1,0 +1,7 @@
+{
+  "id": "org.mcos.offlinewiki",
+  "name": "Offline Wikipedia",
+  "apk": "offline-wiki",
+  "python": ["../src/offline_wiki/zim.py", "../src/offline_wiki/catalog.py"],
+  "dependencies": ["com.github.luben:zstd-jni:1.5.7-4@aar"]
+}
