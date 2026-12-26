@@ -33,7 +33,7 @@ BOOKS = [
     ("wikipedia_en_all", "mini", "Every article, short", "Every article's first part and info box."),
     ("wikipedia_en_all", "nopic", "Every article, in full", "All of English Wikipedia. Only for phones with a lot of room."),
 ]
-KIWIX = os.environ.get("KIWIX", "https://library.kiwix.org")
+KIWIX = os.environ.get("KIWIX", catalog.LIBRARY)
 SETTINGS = os.path.join(phone.files, "settings.json")
 _lock = threading.RLock()
 _book, _job, _progress, _offers = None, None, None, {}
@@ -216,7 +216,10 @@ def books():
     def get(name):
         nonlocal wrong
         try:
-            found[name] = catalog.parse_catalog(catalog._get(f"{KIWIX}/catalog/v2/entries?lang=eng&name={name}&count=20"))
+            page = catalog._get(f"{KIWIX}/catalog/v2/entries?lang=eng&name={name}&count=20")
+            found[name] = catalog.parse_catalog(page)
+            if not found[name]:
+                print("Kiwix has no", name, "but", page[:1500])
         except catalog.NetError as e:
             wrong = str(e)
         except Exception:  # noqa: BLE001 (an XML error)

@@ -12,7 +12,9 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-CATALOG = "https://library.kiwix.org/catalog/v2/entries?lang=eng&name=wikipedia_en_all&count=20"
+# (library.kiwix.org sends programs on to this address, and may lose the question on the way)
+LIBRARY = "https://opds.library.kiwix.org"
+CATALOG = LIBRARY + "/catalog/v2/entries?lang=eng&name=wikipedia_en_all&count=20"
 DIRECT = "https://download.kiwix.org/zim/wikipedia/"
 AGENT = "OfflineWikipedia/1 (MC OS)"
 
