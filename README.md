@@ -39,3 +39,12 @@ Every merge to `main` builds all three packages, installs each on its system to 
 window once, and publishes them as a new release (`.github/workflows/build.yml`).
 `mcos-build.json` lets the MCOS Store build it from source. Tests: `pip install libzim`,
 then `python3 -m unittest discover -s tests`.
+
+## On a phone
+
+The Android app is in `phone/`: install it with MCOS Updater, or take `offline-wiki-VERSION.apk` from
+the releases. Pick a Wikipedia that fits the phone (Simple English, the most read articles, every article
+in short, or every article in full), download it once, and read without internet. A memory card works too.
+It uses the same `zim.py` and `catalog.py`, wrapped by
+[the MCOS phone kit](https://github.com/Kinggregv2/MCOS-store/tree/main/phone-kit). Searching inside
+articles only works on a computer; the phone searches titles.

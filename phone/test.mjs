@@ -1,0 +1,48 @@
+import { spawn } from 'child_process'
+const here = f => new URL(f, import.meta.url).pathname
+export default async function (page, t) {
+  const article = page.frameLocator('iframe')
+  const kiwix = !t.device && process.env.KIWIX && spawn('python3', [here('test-kiwix.py')], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    if (kiwix) { await new Promise(r => kiwix.stdout.once('data', r)); await t.sleep(300) }
+    if (!kiwix && !t.device) throw new Error('Set KIWIX=http://127.0.0.1:8123')
+    if (await page.getByText('Try again').count()) await t.tap('Try again')
+    // (on the emulated phone this is Kiwix's real list)
+    await t.see('Every article, in full', 60000)
+    if (kiwix) await t.see('Simple English')
+    await t.shot('choose')
+    if (kiwix) {
+      await t.tap('Every article, in full')
+      await t.see('Not enough room')
+      await t.shot('no-room')
+      await t.tap('OK')
+      await t.tap('Simple English')
+      await t.shot('download')
+      await t.tap('Download')
+    } else await t.pick([here('../tests/data/tiny.zim')], () => t.tap('I already have a .zim file'))
+    await article.getByRole('link', { name: 'Minecraft' }).click({ timeout: t.device ? 60000 : 9000 })
+    await article.getByText('A game about placing blocks. Creepers explode.').waitFor()
+    await t.shot('article')
+    await t.tap('Save')
+    await t.back()
+    await article.getByRole('heading', { name: 'Main Page' }).waitFor()
+    await page.locator('.find').click()
+    await t.see('Saved')
+    await page.getByPlaceholder('Search Wikipedia').fill('mine')
+    await page.locator('.row').getByText('Minecraft', { exact: true }).waitFor()
+    await t.shot('search')
+    await page.locator('.row').getByText('Minecraft', { exact: true }).click()
+    await article.getByText('Creepers explode').waitFor()
+    await page.waitForFunction(() => document.querySelector('.find').textContent === 'Minecraft')
+    await t.press('More')
+    await page.locator('.segment').getByText('Dark', { exact: true }).click()
+    await t.shot('more')
+    await t.back()
+    await article.getByText('Creepers explode').waitFor()
+    await t.shot('dark')
+    await t.press('More')
+    await t.tap('Delete it from this phone')
+    await t.tap('Delete')
+    await t.see('Simple English', 60000)
+  } finally { kiwix && kiwix.kill() }
+}

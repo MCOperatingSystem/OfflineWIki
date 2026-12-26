@@ -22,7 +22,7 @@ FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
    href="https://lb.download.kiwix.org/zim/wikipedia/wikipedia_en_all_nopic_2025-12.zim.meta4" length="50000000000"/></entry>
  <entry><name>wikipedia_en_all</name><flavour>mini</flavour>
   <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim"
-   href="https://lb.download.kiwix.org/zim/wikipedia/wikipedia_en_all_mini_2026-09.zim.meta4" length="14386799616"/></entry>
+   href="https://lb.download.kiwix.org/zim/wikipedia/wikipedia_en_all_mini_2026-09.zim" length="14386799616"/></entry>
 </feed>"""
 
 DATA = os.urandom(3 * 1024 * 1024 + 123)

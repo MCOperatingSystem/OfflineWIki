@@ -12,7 +12,9 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-CATALOG = "https://library.kiwix.org/catalog/v2/entries?lang=eng&name=wikipedia_en_all&count=20"
+# (library.kiwix.org sends programs on to this address, and may lose the question on the way)
+LIBRARY = "https://opds.library.kiwix.org"
+CATALOG = LIBRARY + "/catalog/v2/entries?lang=eng&name=wikipedia_en_all&count=20"
 DIRECT = "https://download.kiwix.org/zim/wikipedia/"
 AGENT = "OfflineWikipedia/1 (MC OS)"
 
@@ -68,11 +70,10 @@ def parse_catalog(xml_bytes):
         flavour = (entry.findtext("a:flavour", "", NS) or "").strip()
         for link in entry.findall("a:link", NS):
             href = link.get("href", "")
-            if link.get("type") == "application/x-zim" and href.endswith(".zim.meta4"):
-                m = re.search(r"_(\d{4}-\d{2})\.zim\.meta4$", href)
-                if not m:
-                    continue
-                offer = Offer(flavour, m.group(1), int(link.get("length") or 0), href)
+            # (the address is the file's own or its list of mirrors, .meta4)
+            m = re.search(r"^(.*_(\d{4}-\d{2}[a-z]?)\.zim)(\.meta4)?([?#].*)?$", href)
+            if m and "acquisition" in link.get("rel", ""):
+                offer = Offer(flavour, m.group(2), int(link.get("length") or 0), m.group(1) + ".meta4")
                 if flavour not in out or offer.date > out[flavour].date:
                     out[flavour] = offer
     return out
@@ -110,7 +111,7 @@ def _range_total(value):
 
 def date_of(path):
     """"2026-06" from a Kiwix file name, or None."""
-    m = re.search(r"_(\d{4}-\d{2})\.zim$", os.path.basename(path))
+    m = re.search(r"_(\d{4}-\d{2}[a-z]?)\.zim$", os.path.basename(path))
     return m.group(1) if m else None
 
 
