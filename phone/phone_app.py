@@ -28,7 +28,7 @@ if zim._unzstd is None:      # Python on Android has no zstd of its own: the app
 
 # What a phone can choose, smallest first: (Kiwix's name, flavour, name, about)
 BOOKS = [
-    ("wikipedia_en_simple_all", "nopic", "Simple English", "Hundreds of thousands of articles in easy words. Fits any phone."),
+    ("wikipedia_en-simple_all", "nopic", "Simple English", "Hundreds of thousands of articles in easy words. Fits any phone."),
     ("wikipedia_en_top", "nopic", "The most read articles", "The tens of thousands of articles people look up most, in full."),
     ("wikipedia_en_all", "mini", "Every article, short", "Every article's first part and info box."),
     ("wikipedia_en_all", "nopic", "Every article, in full", "All of English Wikipedia. Only for phones with a lot of room."),
@@ -93,7 +93,7 @@ def _about():
     if _book is None:
         return None
     name = os.path.basename(_book.path)
-    title = next((b[2] for b in BOOKS if name.startswith(f"{b[0]}_{b[1]}_")), None)
+    title = next((b[2] for b in BOOKS if name.replace("en_simple", "en-simple").startswith(f"{b[0]}_{b[1]}_")), None)
     first = _book.main_page()
     return {"file": name, "title": title or _book.metadata("Title") or name, "size": os.path.getsize(_book.path),
             "date": catalog.date_of(name), "main": f"{first.ns}/{first.path}" if first else None}

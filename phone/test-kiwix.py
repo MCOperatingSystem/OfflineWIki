@@ -6,7 +6,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = open(os.path.join(HERE, "../tests/data/tiny.zim"), "rb").read()
-SIZES = {"wikipedia_en_simple_all_nopic": len(DATA), "wikipedia_en_top_nopic": 2_100_000_000,
+SIZES = {"wikipedia_en-simple_all_nopic": len(DATA), "wikipedia_en_top_nopic": 2_100_000_000,
          "wikipedia_en_all_mini": 11_900_000_000, "wikipedia_en_all_nopic": 9_000_000_000_000}
 
 
