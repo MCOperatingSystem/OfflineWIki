@@ -2,12 +2,18 @@
 $ErrorActionPreference = "Stop"
 # a real window: the tests before this run without one
 $env:QT_QPA_PLATFORM = $env:QTWEBENGINE_CHROMIUM_FLAGS = $null
-$setup = Get-ChildItem out\*-windows-setup.exe | Select-Object -First 1
+$setup = Get-ChildItem out\*-setup.exe | Select-Object -First 1
 $p = Start-Process $setup.FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$env:RUNNER_TEMP\setup.log" -PassThru -Wait
 if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "the installer failed: $($p.ExitCode)" }
 $app = "$env:LOCALAPPDATA\Programs\Offline Wikipedia"
 if (-not (Test-Path "$app\Offline Wikipedia.exe")) { $app = "$env:ProgramFiles\Offline Wikipedia" }
-
+$x64 = "$app\_internal\x64"
+if (Test-Path $x64) {
+  # searching inside articles, with the Intel/AMD Python that comes along
+  $said = & "$x64\python.exe" "$x64\fulltext.py" "$PWD\tests\data\tiny.zim" 5 minecraft
+  "Found inside articles: $said"
+  if ($said -notmatch '"') { throw "searching inside articles doesn't work" }
+}
 $p = Start-Process "$app\Offline Wikipedia.exe" -ArgumentList "`"$PWD\tests\data\tiny.zim`"" -PassThru
 $title = ""
 for ($i = 0; $i -lt 60 -and -not $title; $i++) { Start-Sleep 1; $p.Refresh(); $title = $p.MainWindowTitle }

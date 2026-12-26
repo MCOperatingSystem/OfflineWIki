@@ -9,10 +9,12 @@ src = os.path.join(root, "src")
 sys.path.insert(0, src)
 hidden, datas, binaries = [], [(os.path.join(root, "VERSION"), ".")], []
 hidden += collect_submodules("offline_wiki") + ["zstandard"]
-more = collect_all("libzim")  # search inside articles
-datas += more[0]
-binaries += more[1]
-hidden += more[2]
+import importlib.util
+if importlib.util.find_spec("libzim"):  # search inside articles (on Windows on ARM: build.ps1)
+    more = collect_all("libzim")
+    datas += more[0]
+    binaries += more[1]
+    hidden += more[2]
 
 a = Analysis([os.path.join(root, "src/offline-wiki")], pathex=[src], hiddenimports=hidden,
              datas=datas, binaries=binaries, excludes=["tkinter"],

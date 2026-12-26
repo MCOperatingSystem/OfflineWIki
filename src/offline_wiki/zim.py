@@ -7,10 +7,13 @@ Windows; optional).
 """
 import bisect
 import gc
+import json
 import lzma
 import os
 import random
 import struct
+import subprocess
+import sys
 import threading
 from collections import OrderedDict, namedtuple
 
@@ -39,6 +42,34 @@ DELETED = 0xFFFD
 NO_PAGE = 0xFFFFFFFF
 
 Entry = namedtuple("Entry", "index ns path title mimetype cluster blob redirect")
+
+
+class _Helper:
+    """Searches with libzim in another program. libzim isn't made for Windows on ARM, so there the app
+    brings the Intel/AMD Python and libzim, which Windows runs too (packaging/windows/build.ps1)."""
+    folder = os.path.join(getattr(sys, "_MEIPASS", ""), "x64")
+
+    def __init__(self, path):
+        self.path = path
+
+    @classmethod
+    def open(cls, path):
+        """The helper for this file, or None when it isn't here or the file has no index."""
+        if not os.path.exists(os.path.join(cls.folder, "python.exe")):
+            return None
+        helper = cls(path)
+        return helper if helper._ask() else None
+
+    def _ask(self, *args):
+        try:
+            said = subprocess.run([os.path.join(self.folder, "python.exe"), os.path.join(self.folder, "fulltext.py"),
+                                   self.path, *args], capture_output=True, timeout=60).stdout
+            return json.loads(said)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+
+    def search(self, text, limit):
+        return self._ask(str(limit), text) or []
 
 
 class ZimError(Exception):
@@ -357,7 +388,9 @@ class ZimFile:
                 archive = Archive(self.path)
                 if not archive.has_fulltext_index:
                     archive = None
-            except (ImportError, RuntimeError):
+            except ImportError:
+                archive = _Helper.open(self.path)
+            except RuntimeError:
                 pass
             self._xapian["libzim"] = archive
         return self._xapian["libzim"]
@@ -366,9 +399,13 @@ class ZimFile:
         archive = self._libzim()
         if archive is None:
             return []
-        from libzim.search import Query, Searcher
+        if isinstance(archive, _Helper):
+            hits = archive.search(text, limit)
+        else:
+            from libzim.search import Query, Searcher
+            hits = Searcher(archive).search(Query().set_query(text)).get_results(0, limit)
         out = []
-        for hit in Searcher(archive).search(Query().set_query(text)).get_results(0, limit):
+        for hit in hits:
             path = getattr(hit, "path", hit)  # before libzim 4 it was just the path
             e = self.find(self.content_ns, path)
             if e is None and path[1:2] == "/":  # old files: "A/Minecraft"
