@@ -167,6 +167,9 @@ jobs:
           python -m pip install --disable-pip-version-check PyQt6 PyQt6-WebEngine zstandard ${{ matrix.arch == 'x64' && 'libzim' || '' }}
           python -m unittest discover -s tests -v
           python tests/smoke.py
+      - uses: Kinggregv2/MCOS-store/windows-kit@main  # the MCOS signature
+        with:
+          key: ${{ github.event_name != 'pull_request' && secrets.MCOS_SIGNING_KEY || '' }}
       - name: Build the installer
         shell: pwsh
         run: packaging/windows/build.ps1 -Version ${{ needs.version.outputs.version }}

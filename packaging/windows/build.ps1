@@ -20,9 +20,11 @@ if ($arm) {
   if ($LASTEXITCODE -ne 0) { throw "pip failed" }
   Copy-Item packaging\windows\fulltext.py $x64
 }
+if ($env:MCOS_SIGN) { & $env:MCOS_SIGN "dist\Offline Wikipedia" }
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
 $for = if ($arm) { "/DArm64" } else { "/DX64" }
-& $iscc "/DAppVersion=$Version" $for packaging\windows\app.iss
+$sign = if ($env:MCOS_ISCC) { @("/DSign", $env:MCOS_ISCC) } else { @() }
+& $iscc @sign "/DAppVersion=$Version" $for packaging\windows\app.iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 Get-ChildItem out
