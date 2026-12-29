@@ -32,6 +32,9 @@ WizardStyle=modern
 UninstallDisplayName=Offline Wikipedia
 CloseApplications=force
 RestartApplications=no
+#ifdef Sign
+SignTool=mcos
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Put Offline Wikipedia on the desktop"; Flags: unchecked
